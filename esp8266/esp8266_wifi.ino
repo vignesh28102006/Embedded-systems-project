@@ -22,6 +22,22 @@ const char* password = "password123";
 ESP8266WebServer server(80);
 
 String latestTelemetry = "0,0,0,0,0,0,STOPPED,0,0";
+String telemetryLine;
+bool discardLine = false;
+const size_t maxTelemetryLength = 127;
+
+bool isTelemetry(const String& line) {
+  int commaCount = 0;
+  for (size_t i = 0; i < line.length(); i++) {
+    const char c = line[i];
+    if (c == ',') {
+      commaCount++;
+    } else if (!(c >= '0' && c <= '9') && !(c >= 'A' && c <= 'Z') && c != '_' && c != '-') {
+      return false;
+    }
+  }
+  return commaCount == 8;
+}
 
 void handleRoot() {
   String html = "<!DOCTYPE html><html><head><meta http-equiv='refresh' content='1'>";
@@ -52,11 +68,20 @@ void setup() {
 void loop() {
   server.handleClient();
   
-  if (Serial.available()) {
-    String line = Serial.readStringUntil('\n');
-    line.trim();
-    if (line.length() > 0) {
-      latestTelemetry = line;
+  while (Serial.available()) {
+    const char c = Serial.read();
+    if (c == '\n') {
+      if (!discardLine && isTelemetry(telemetryLine)) {
+        latestTelemetry = telemetryLine;
+      }
+      telemetryLine = "";
+      discardLine = false;
+    } else if (!discardLine && c != '\r') {
+      if (telemetryLine.length() < maxTelemetryLength) {
+        telemetryLine += c;
+      } else {
+        discardLine = true;
+      }
     }
   }
 }
